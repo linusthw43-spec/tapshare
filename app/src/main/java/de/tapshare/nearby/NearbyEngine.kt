@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.SecureRandom
 
-enum class Phase { IDLE, SEARCHING, CONNECTING, CONNECTED }
+enum class Phase { IDLE, SEARCHING, CONNECTING, CONFIRM_PIN, CONNECTED }
 
 enum class Direction { OUTGOING, INCOMING }
 
@@ -63,6 +63,10 @@ data class EngineState(
     val transfers: List<Transfer> = emptyList(),
     val error: String? = null,
     val incomingOffer: IncomingOffer? = null,
+    /** Nearby authentication digits; identical on both phones for the same connection. */
+    val pin: String? = null,
+    /** We confirmed the PIN and are waiting for the other phone. */
+    val pinConfirmedLocally: Boolean = false,
 )
 
 /**
@@ -108,6 +112,9 @@ class NearbyEngine(context: Context) {
 
     private var peer: PeerInfo? = null
     private var endpointId: String? = null
+
+    /** Endpoint whose connection request waits for the PIN confirmation. */
+    private var pendingEndpointId: String? = null
     private var nextFileId = 1
 
     /** Files we offered and for which we wait for the reply. */
@@ -124,6 +131,10 @@ class NearbyEngine(context: Context) {
 
     private val connectTimeout = Runnable {
         fail("Gegenseite nicht gefunden. Halte die Handys noch einmal aneinander.")
+    }
+
+    private val pinTimeout = Runnable {
+        fail("Der Code wurde nicht rechtzeitig bestätigt. Bitte noch einmal verbinden.")
     }
 
     // ---------------------------------------------------------------- NFC entry points
@@ -218,6 +229,22 @@ class NearbyEngine(context: Context) {
         sendControl(ep, ControlMessage.Reply(emptyList(), offer.files.map { it.id }))
     }
 
+    /** User confirmed that both phones show the same PIN. */
+    fun confirmPin() {
+        val ep = pendingEndpointId ?: return
+        if (_state.value.pinConfirmedLocally) return
+        _state.update { it.copy(pinConfirmedLocally = true) }
+        client.acceptConnection(ep, payloadCallback)
+            .addOnFailureListener { e -> fail(describeError(e, "Verbindung fehlgeschlagen")) }
+    }
+
+    /** User says the PIN differs (or cancels). The other phone is told via the rejection. */
+    fun rejectPin() {
+        val ep = pendingEndpointId ?: return
+        client.rejectConnection(ep)
+        fail("Verbindung abgebrochen. Es wurden keine Daten übertragen.")
+    }
+
     fun disconnect() {
         resetSession()
     }
@@ -277,23 +304,30 @@ class NearbyEngine(context: Context) {
                 client.rejectConnection(endpointId)
                 return
             }
-            _state.update { it.copy(phase = Phase.CONNECTING) }
-            client.acceptConnection(endpointId, payloadCallback)
-                .addOnFailureListener { e -> fail(describeError(e, "Verbindung fehlgeschlagen")) }
+            // Both phones show the same digits; the user compares them before we accept.
+            pendingEndpointId = endpointId
+            mainHandler.removeCallbacks(connectTimeout)
+            mainHandler.postDelayed(pinTimeout, PIN_TIMEOUT_MS)
+            _state.update {
+                it.copy(phase = Phase.CONFIRM_PIN, pin = info.authenticationDigits, pinConfirmedLocally = false)
+            }
         }
 
         override fun onConnectionResult(endpointId: String, result: ConnectionResolution) {
+            if (endpointId != pendingEndpointId) return // e.g. we rejected and already reset
+            pendingEndpointId = null
             if (result.status.statusCode != ConnectionsStatusCodes.STATUS_OK) {
                 fail(
                     when (result.status.statusCode) {
                         ConnectionsStatusCodes.STATUS_CONNECTION_REJECTED ->
-                            "Das andere Handy hat die Verbindung abgelehnt."
+                            "Verbindung abgebrochen: Der Code wurde auf einem der Handys nicht bestätigt."
                         else -> "Verbindung fehlgeschlagen (${codeName(result.status.statusCode)})."
                     }
                 )
                 return
             }
             mainHandler.removeCallbacks(connectTimeout)
+            mainHandler.removeCallbacks(pinTimeout)
             this@NearbyEngine.endpointId = endpointId
             client.stopAdvertising()
             client.stopDiscovery()
@@ -467,6 +501,7 @@ class NearbyEngine(context: Context) {
 
     private fun resetSession() {
         mainHandler.removeCallbacks(connectTimeout)
+        mainHandler.removeCallbacks(pinTimeout)
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
@@ -484,6 +519,7 @@ class NearbyEngine(context: Context) {
         if (peer != null) cooldownUntil = SystemClock.elapsedRealtime() + COOLDOWN_MS
         peer = null
         endpointId = null
+        pendingEndpointId = null
         localToken = newToken()
 
         _state.update { s ->
@@ -491,6 +527,8 @@ class NearbyEngine(context: Context) {
                 phase = Phase.IDLE,
                 peerName = null,
                 incomingOffer = null,
+                pin = null,
+                pinConfirmedLocally = false,
                 outgoing = s.outgoing + requeue.filter { r -> s.outgoing.none { it.uri == r.uri } },
                 transfers = s.transfers.mapNotNull { t ->
                     when {
@@ -544,6 +582,7 @@ class NearbyEngine(context: Context) {
         private const val CONNECT_TIMEOUT_MS = 20_000L
         private const val OFFER_CHUNK = 50
         private const val COOLDOWN_MS = 3_000L
+        private const val PIN_TIMEOUT_MS = 60_000L
         private const val HANDSHAKE_TOKEN_SIZE = de.tapshare.nfc.HandshakeProtocol.TOKEN_SIZE
     }
 }

@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                     onOpenFile = ::openFile,
                     onAcceptOffer = engine::acceptIncomingOffer,
                     onDeclineOffer = engine::declineIncomingOffer,
+                    onConfirmPin = engine::confirmPin,
+                    onRejectPin = engine::rejectPin,
                 )
             }
         }
