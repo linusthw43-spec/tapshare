@@ -1,0 +1,48 @@
+# TESTING – Prüfung auf echten Geräten
+
+Die CI prüft nur, dass die App **kompiliert** und eine APK entsteht. NFC-Handshake und
+Nearby-Übertragung lassen sich nur mit zwei echten Handys testen. Testgeräte: **Samsung Galaxy S26**
+und **Samsung Galaxy S23 Ultra**.
+
+Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz).
+
+## Vorbereitung
+
+1. Neueste APK aus dem Release auf **beide** Handys laden und installieren
+   (Einstellungen → „Installation unbekannter Apps“ für Browser/Dateien erlauben).
+2. Auf beiden Handys: **NFC an**, **Bluetooth an**, **WLAN an** (WLAN muss nicht verbunden sein).
+3. TapShare auf beiden Handys öffnen und alle Berechtigungen („Geräte in der Nähe“, Standort) erlauben.
+4. Optional für Logs: USB-Debugging an, `adb logcat -s TapShare NearbyConnections`.
+
+## 1. Basis (v0.1.0)
+
+| # | Schritt | Erwartung |
+| --- | --- | --- |
+| 1.1 | App auf beiden Handys öffnen, Bildschirm entsperrt lassen | Statuskarte „Halte die Rückseite …“ |
+| 1.2 | Auf Handy A eine kleine Datei (Foto, < 5 MB) hinzufügen | Datei erscheint unter „Zu senden“ |
+| 1.3 | Rückseiten aneinanderhalten (NFC-Antennen liegen beim Galaxy etwa in der Mitte der Rückseite) | Innerhalb von ~2 s: Vibration und „Verbinde mit …“ mit dem Gerätenamen des anderen Handys, auf **beiden** Geräten |
+| 1.4 | Warten | Beide zeigen „Verbunden mit …“; auf A startet die Übertragung automatisch |
+| 1.5 | Übertragung beenden lassen | A: „gesendet“; B: „gespeichert“, Datei liegt in `Download/TapShare` (App „Eigene Dateien“) |
+| 1.6 | Auf B den Eintrag antippen | Datei öffnet sich |
+| 1.7 | Große Datei (Video > 500 MB) senden, Zeit stoppen | Fortschrittsbalken läuft; Tempo deutlich über Bluetooth-Niveau (Ziel: > 10 MB/s) – gemessene Zeit notieren |
+| 1.8 | Beide Richtungen: B hat ebenfalls Dateien in der Liste, dann verbinden | Beide senden gleichzeitig, beide speichern |
+| 1.9 | „Trennen“ tippen, Handys noch 3 s aneinander lassen | Kein sofortiges Neuverbinden (3 s Sperre), danach wieder möglich |
+| 1.10 | Während Übertragung ein Handy weit weg tragen bzw. App schließen | Anderes Handy meldet „Verbindung abgebrochen …“, Eintrag „fehlgeschlagen“ |
+| 1.11 | Nur auf **einem** Handy TapShare öffnen, an das andere (gesperrt oder App zu) halten | Keine Verbindung, kein Absturz; anderes Handy zeigt höchstens Samsungs NFC-Hinweis |
+| 1.12 | Handshake-Rollen: Versuch 1.3 zehnmal wiederholen | Klappt jedes Mal in < 3 s (Anzahl Fehlversuche notieren) |
+| 1.13 | Samsung Wallet / Google Wallet als Standard-Zahl-App aktiv lassen | TapShare-Handshake funktioniert trotzdem (AID-Kategorie „other“) |
+
+### Bekannte Risiken, auf die besonders zu achten ist
+
+- **Reader-Mode-Wechsel:** Samsung-Geräte könnten beim schnellen Ein-/Ausschalten des Reader-Modus
+  ruckeln oder Töne/Toasts zeigen. Falls ja: Notiz, welches Gerät.
+- **HCE-Routing:** Wenn das Lesen nie klappt, in *Einstellungen → Verbindungen → NFC und kontaktlose
+  Zahlungen → Andere* prüfen, ob TapShare auftaucht.
+- **Berechtigungen:** Falls Nearby mit „Berechtigung fehlt“ abbricht, obwohl alles erlaubt ist,
+  Fehlermeldung (Code in Klammern) notieren.
+
+## Ergebnisse
+
+| Version | Test | S26 → S23U | S23U → S26 | Notiz |
+| --- | --- | --- | --- | --- |
+| v0.1.0 | 1.1–1.13 | | | |
