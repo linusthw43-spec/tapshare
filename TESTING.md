@@ -94,7 +94,7 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | Version | Test | S26 → S23U | S23U → S26 | Notiz |
 | --- | --- | --- | --- | --- |
 | v0.1.0 | 1.1–1.13 | | | |
-| nach v0.1.0 | 2.1–2.4 | | | |
-| nach v0.1.0 | 3.1–3.6 | | | |
-| nach v0.1.0 | 4.1–4.6 | | | |
-| nach v0.1.0 | 5.1–5.12 | | | |
+| v0.2.0 | 2.1–2.4 | | | |
+| v0.2.0 | 3.1–3.6 | | | |
+| v0.2.0 | 4.1–4.6 | | | |
+| v0.2.0 | 5.1–5.12 | | | |
