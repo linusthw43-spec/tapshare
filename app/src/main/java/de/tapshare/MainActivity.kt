@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -101,9 +102,32 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
             }
         }
 
-        if (savedInstanceState == null && missingPermissions.value.isNotEmpty()) {
-            requestPermissions.launch(Permissions.required())
+        if (savedInstanceState == null) {
+            handleShareIntent(intent)
+            if (missingPermissions.value.isNotEmpty()) {
+                requestPermissions.launch(Permissions.required())
+            }
         }
+    }
+
+    /** launchMode=singleTask: shares while TapShare is already open arrive here. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (!SharedFiles.isShareIntent(intent)) return
+        val uris = SharedFiles.urisFrom(intent)
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "TapShare kann nur Dateien senden, keinen reinen Text.", Toast.LENGTH_LONG)
+                .show()
+            return
+        }
+        engine.addFiles(uris)
+        val text = if (uris.size == 1) "1 Datei hinzugefügt" else "${uris.size} Dateien hinzugefügt"
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     }
 
     override fun onResume() {
