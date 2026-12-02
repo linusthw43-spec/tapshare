@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.tapshare.nearby.Direction
 import de.tapshare.nearby.EngineState
 import de.tapshare.nearby.FileStore
@@ -78,6 +79,8 @@ fun TapShareScreen(
     onOpenFile: (Uri) -> Unit,
     onAcceptOffer: () -> Unit,
     onDeclineOffer: () -> Unit,
+    onConfirmPin: () -> Unit,
+    onRejectPin: () -> Unit,
 ) {
     state.incomingOffer?.let { offer ->
         IncomingOfferSheet(offer = offer, onAccept = onAcceptOffer, onDecline = onDeclineOffer)
@@ -85,7 +88,7 @@ fun TapShareScreen(
 
     val view = LocalView.current
     LaunchedEffect(state.phase) {
-        if (state.phase == Phase.SEARCHING || state.phase == Phase.CONNECTED) {
+        if (state.phase == Phase.SEARCHING || state.phase == Phase.CONFIRM_PIN || state.phase == Phase.CONNECTED) {
             val feedback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 HapticFeedbackConstants.CONFIRM
             } else {
@@ -126,7 +129,7 @@ fun TapShareScreen(
                 item { Banner(error, "OK", onDismissError) }
             }
 
-            item { StatusCard(state.phase, state.peerName, onDisconnect) }
+            item { StatusCard(state, onDisconnect, onConfirmPin, onRejectPin) }
 
             item {
                 SectionHeader("Zu senden") {
@@ -170,7 +173,13 @@ fun TapShareScreen(
 }
 
 @Composable
-private fun StatusCard(phase: Phase, peerName: String?, onDisconnect: () -> Unit) {
+private fun StatusCard(
+    state: EngineState,
+    onDisconnect: () -> Unit,
+    onConfirmPin: () -> Unit,
+    onRejectPin: () -> Unit,
+) {
+    val peerName = state.peerName
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -181,7 +190,7 @@ private fun StatusCard(phase: Phase, peerName: String?, onDisconnect: () -> Unit
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            when (phase) {
+            when (state.phase) {
                 Phase.IDLE -> {
                     Text("📲", style = MaterialTheme.typography.displayMedium)
                     Spacer(Modifier.height(8.dp))
@@ -204,6 +213,37 @@ private fun StatusCard(phase: Phase, peerName: String?, onDisconnect: () -> Unit
                     OutlinedButton(onClick = onDisconnect) { Text("Abbrechen") }
                 }
 
+                Phase.CONFIRM_PIN -> {
+                    Text(
+                        "Verbindung mit ${peerName ?: "Gerät"}",
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PinDigits(state.pin ?: "----")
+                    Spacer(Modifier.height(12.dp))
+                    if (state.pinConfirmedLocally) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text("Warte auf Bestätigung am anderen Handy …")
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = onRejectPin) { Text("Abbrechen") }
+                    } else {
+                        Text(
+                            "Zeigt das andere Handy denselben Code?",
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(onClick = onRejectPin) { Text("Abbrechen") }
+                            Button(onClick = onConfirmPin) { Text("Code stimmt") }
+                        }
+                    }
+                }
+
                 Phase.CONNECTED -> {
                     Icon(
                         Icons.Default.CheckCircle,
@@ -223,12 +263,30 @@ private fun StatusCard(phase: Phase, peerName: String?, onDisconnect: () -> Unit
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    state.pin?.let { pin ->
+                        Text(
+                            "Verbindungs-Code $pin",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     FilledTonalButton(onClick = onDisconnect) { Text("Trennen") }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PinDigits(pin: String) {
+    Text(
+        pin.toCharArray().joinToString(" "),
+        style = MaterialTheme.typography.displayMedium,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 4.sp,
+        color = MaterialTheme.colorScheme.primary,
+    )
 }
 
 @Composable
