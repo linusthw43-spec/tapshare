@@ -51,12 +51,18 @@ data class Transfer(
     val savedUri: Uri? = null,
 )
 
+/** Files the other phone wants to send; shown to the user before anything is saved. */
+data class IncomingOffer(val senderName: String, val files: List<FileMeta>) {
+    val totalSize: Long get() = files.sumOf { it.size.coerceAtLeast(0) }
+}
+
 data class EngineState(
     val phase: Phase = Phase.IDLE,
     val peerName: String? = null,
     val outgoing: List<FileStore.LocalFile> = emptyList(),
     val transfers: List<Transfer> = emptyList(),
     val error: String? = null,
+    val incomingOffer: IncomingOffer? = null,
 )
 
 /**
@@ -187,6 +193,29 @@ class NearbyEngine(context: Context) {
         metas.map { it.first }.chunked(OFFER_CHUNK).forEach { chunk ->
             sendControl(ep, ControlMessage.Offer(chunk))
         }
+    }
+
+    /** User tapped "Annehmen" in the bottom sheet. */
+    fun acceptIncomingOffer() {
+        val offer = _state.value.incomingOffer ?: return
+        val ep = endpointId
+        _state.update { it.copy(incomingOffer = null) }
+        if (ep == null) return
+        offer.files.forEach { incomingOffers[it.id] = it }
+        _state.update { s ->
+            s.copy(transfers = s.transfers + offer.files.map {
+                Transfer("in-${it.id}", it.name, it.size, Direction.INCOMING)
+            })
+        }
+        sendControl(ep, ControlMessage.Reply(offer.files.map { it.id }, emptyList()))
+    }
+
+    /** User tapped "Ablehnen" or dismissed the bottom sheet. Nothing gets transferred. */
+    fun declineIncomingOffer() {
+        val offer = _state.value.incomingOffer ?: return
+        _state.update { it.copy(incomingOffer = null) }
+        val ep = endpointId ?: return
+        sendControl(ep, ControlMessage.Reply(emptyList(), offer.files.map { it.id }))
     }
 
     fun disconnect() {
@@ -342,14 +371,16 @@ class NearbyEngine(context: Context) {
     private fun handleControl(ep: String, message: ControlMessage) {
         when (message) {
             is ControlMessage.Offer -> {
-                // Version 0.1: accept everything automatically.
-                message.files.forEach { incomingOffers[it.id] = it }
+                // Ask the user first; large offers arrive in several chunks and are merged.
                 _state.update { s ->
-                    s.copy(transfers = s.transfers + message.files.map {
-                        Transfer("in-${it.id}", it.name, it.size, Direction.INCOMING)
-                    })
+                    val previous = s.incomingOffer?.files.orEmpty()
+                    s.copy(
+                        incomingOffer = IncomingOffer(
+                            senderName = s.peerName ?: "Unbekanntes Gerät",
+                            files = previous + message.files,
+                        )
+                    )
                 }
-                sendControl(ep, ControlMessage.Reply(message.files.map { it.id }, emptyList()))
             }
 
             is ControlMessage.Reply -> {
@@ -459,6 +490,7 @@ class NearbyEngine(context: Context) {
             s.copy(
                 phase = Phase.IDLE,
                 peerName = null,
+                incomingOffer = null,
                 outgoing = s.outgoing + requeue.filter { r -> s.outgoing.none { it.uri == r.uri } },
                 transfers = s.transfers.mapNotNull { t ->
                     when {
