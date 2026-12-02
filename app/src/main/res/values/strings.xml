@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TapShare</string>
+    <string name="hce_service_description">TapShare Handshake</string>
+    <string name="hce_aid_group_description">TapShare Verbindungsaufbau</string>
+</resources>
