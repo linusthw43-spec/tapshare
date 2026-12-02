@@ -110,6 +110,15 @@ class NearbyEngine(context: Context) {
     @Volatile
     private var lastCardSelectAt = 0L
 
+    /**
+     * Set by MainActivity when this phone cannot connect right now (Bluetooth off, permission
+     * missing). The handshake is then refused and the user sees this text instead.
+     */
+    @Volatile
+    var localProblem: String? = null
+
+    private var lastHandshakeProblemAt = 0L
+
     private var peer: PeerInfo? = null
     private var endpointId: String? = null
 
@@ -130,11 +139,11 @@ class NearbyEngine(context: Context) {
     private class OutgoingTransfer(val fileId: Int, val pfd: ParcelFileDescriptor)
 
     private val connectTimeout = Runnable {
-        fail("Gegenseite nicht gefunden. Halte die Handys noch einmal aneinander.")
+        fail(ErrorMessages.PEER_NOT_FOUND)
     }
 
     private val pinTimeout = Runnable {
-        fail("Der Code wurde nicht rechtzeitig bestätigt. Bitte noch einmal verbinden.")
+        fail(ErrorMessages.PIN_TIMEOUT)
     }
 
     // ---------------------------------------------------------------- NFC entry points
@@ -148,6 +157,21 @@ class NearbyEngine(context: Context) {
     fun recentlySelectedAsCard(windowMs: Long = 1500L): Boolean =
         SystemClock.elapsedRealtime() - lastCardSelectAt < windowMs
 
+    /**
+     * Shows a handshake problem (e.g. the other phone is not ready). Rate-limited, because the
+     * NFC reader can fire several times per second while the phones touch.
+     */
+    fun reportHandshakeProblem(message: String) = runOnMain {
+        val now = SystemClock.elapsedRealtime()
+        if (_state.value.phase != Phase.IDLE || now < cooldownUntil ||
+            now - lastHandshakeProblemAt < PROBLEM_INTERVAL_MS
+        ) {
+            return@runOnMain
+        }
+        lastHandshakeProblemAt = now
+        _state.update { it.copy(error = message) }
+    }
+
     /** Called from both NFC roles (any thread) after tokens were exchanged. */
     fun onHandshake(peerInfo: PeerInfo) = runOnMain { handleHandshake(peerInfo) }
 
@@ -155,6 +179,10 @@ class NearbyEngine(context: Context) {
         if (_state.value.phase != Phase.IDLE) return // second read of the same contact
         if (!isReadyForHandshake) return
         if (peerInfo.token.contentEquals(localToken)) return
+        localProblem?.let { problem ->
+            reportHandshakeProblem(problem)
+            return
+        }
 
         peer = peerInfo
         _state.update { it.copy(phase = Phase.SEARCHING, peerName = peerInfo.name, error = null) }
@@ -235,7 +263,7 @@ class NearbyEngine(context: Context) {
         if (_state.value.pinConfirmedLocally) return
         _state.update { it.copy(pinConfirmedLocally = true) }
         client.acceptConnection(ep, payloadCallback)
-            .addOnFailureListener { e -> fail(describeError(e, "Verbindung fehlgeschlagen")) }
+            .addOnFailureListener { e -> fail(ErrorMessages.forException(e, "Verbindungsaufbau")) }
     }
 
     /** User says the PIN differs (or cancels). The other phone is told via the rejection. */
@@ -268,7 +296,7 @@ class NearbyEngine(context: Context) {
         client.startAdvertising(localPeerInfo.tokenHex, SERVICE_ID, connectionCallback, options)
             .addOnFailureListener { e ->
                 if (statusOf(e) != ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING) {
-                    fail(describeError(e, "Konnte nicht sichtbar werden"))
+                    fail(ErrorMessages.forException(e, "Sichtbar werden"))
                 }
             }
     }
@@ -278,7 +306,7 @@ class NearbyEngine(context: Context) {
         client.startDiscovery(SERVICE_ID, discoveryCallback, options)
             .addOnFailureListener { e ->
                 if (statusOf(e) != ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING) {
-                    fail(describeError(e, "Suche nach dem anderen Handy fehlgeschlagen"))
+                    fail(ErrorMessages.forException(e, "Suche nach dem anderen Handy"))
                 }
             }
     }
@@ -292,7 +320,7 @@ class NearbyEngine(context: Context) {
             client.stopDiscovery()
             _state.update { it.copy(phase = Phase.CONNECTING) }
             client.requestConnection(localPeerInfo.tokenHex, endpointId, connectionCallback)
-                .addOnFailureListener { e -> fail(describeError(e, "Verbindung fehlgeschlagen")) }
+                .addOnFailureListener { e -> fail(ErrorMessages.forException(e, "Verbindungsaufbau")) }
         }
 
         override fun onEndpointLost(endpointId: String) = Unit
@@ -317,13 +345,7 @@ class NearbyEngine(context: Context) {
             if (endpointId != pendingEndpointId) return // e.g. we rejected and already reset
             pendingEndpointId = null
             if (result.status.statusCode != ConnectionsStatusCodes.STATUS_OK) {
-                fail(
-                    when (result.status.statusCode) {
-                        ConnectionsStatusCodes.STATUS_CONNECTION_REJECTED ->
-                            "Verbindung abgebrochen: Der Code wurde auf einem der Handys nicht bestätigt."
-                        else -> "Verbindung fehlgeschlagen (${codeName(result.status.statusCode)})."
-                    }
-                )
+                fail(ErrorMessages.forStatus(result.status.statusCode, "Verbindungsaufbau"))
                 return
             }
             mainHandler.removeCallbacks(connectTimeout)
@@ -342,7 +364,7 @@ class NearbyEngine(context: Context) {
             }
             resetSession()
             if (unfinished) {
-                _state.update { it.copy(error = "Verbindung abgebrochen, bevor alles übertragen war.") }
+                _state.update { it.copy(error = ErrorMessages.CONNECTION_LOST) }
             }
         }
     }
@@ -554,17 +576,6 @@ class NearbyEngine(context: Context) {
 
     private fun statusOf(e: Exception): Int? = (e as? ApiException)?.statusCode
 
-    private fun describeError(e: Exception, prefix: String): String {
-        val code = statusOf(e) ?: return "$prefix: ${e.message ?: e.javaClass.simpleName}"
-        return when (code) {
-            in 8030..8040 -> "$prefix: Berechtigung fehlt (${codeName(code)})."
-            ConnectionsStatusCodes.STATUS_BLUETOOTH_ERROR -> "$prefix: Bluetooth-Fehler. Ist Bluetooth an?"
-            else -> "$prefix (${codeName(code)})."
-        }
-    }
-
-    private fun codeName(code: Int): String = ConnectionsStatusCodes.getStatusCodeString(code)
-
     private fun runOnMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
     }
@@ -583,6 +594,7 @@ class NearbyEngine(context: Context) {
         private const val OFFER_CHUNK = 50
         private const val COOLDOWN_MS = 3_000L
         private const val PIN_TIMEOUT_MS = 60_000L
+        private const val PROBLEM_INTERVAL_MS = 4_000L
         private const val HANDSHAKE_TOKEN_SIZE = de.tapshare.nfc.HandshakeProtocol.TOKEN_SIZE
     }
 }
