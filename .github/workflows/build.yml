@@ -6,6 +6,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release-Tag (z.B. v0.1.0) – leer lassen für einen normalen Build"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -41,8 +46,12 @@ jobs:
 
       - name: Name APK
         id: apk
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          if [[ -n "$RELEASE_TAG" ]]; then
+            version="$RELEASE_TAG"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             version="${GITHUB_REF_NAME}"
           else
             version="$(git rev-parse --short HEAD)"
@@ -61,7 +70,9 @@ jobs:
   release:
     name: Publish GitHub release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Either a pushed v* tag, or a manual run with a release tag (the tag is then created
+    # on the built commit by the release action).
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.release_tag, 'v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -74,6 +85,9 @@ jobs:
       - name: Create release with APK
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: TapShare ${{ inputs.release_tag || github.ref_name }}
           files: TapShare-*-debug.apk
           generate_release_notes: true
           fail_on_unmatched_files: true

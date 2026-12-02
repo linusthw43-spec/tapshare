@@ -59,11 +59,17 @@ Benötigt JDK 17 und das Android SDK (Plattform 35). CI: `.github/workflows/buil
 
 ## Release erstellen
 
+Variante A – im Browser/Handy: **Actions → Build → Run workflow**, Branch `main`, bei
+„Release-Tag“ z.B. `v0.1.0` eintragen → Run. Der Workflow baut die APK, legt den Tag an und
+erstellt das Release mit der APK.
+
+Variante B – per Git:
+
 ```bash
 git tag v0.x.y && git push origin v0.x.y
 ```
 
-Der Workflow baut die APK und hängt sie automatisch an ein GitHub-Release.
+In beiden Fällen hängt die APK danach am GitHub-Release.
 Die APK ist mit dem Debug-Schlüssel signiert (kein Keystore im Repo).
 
 ## Testen
