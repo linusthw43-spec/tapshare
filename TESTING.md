@@ -89,6 +89,19 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | 5.11 | Handshake machen, dann sofort auf einem Handy die App schließen | Das andere zeigt nach ~20 s „Das andere Handy wurde nicht gefunden. Prüfe dort …“ |
 | 5.12 | Während einer großen Übertragung Bluetooth und WLAN auf einem Handy ausschalten | „Die Verbindung ist abgebrochen, bevor alles übertragen war …“ |
 
+## 6. Animationen
+
+| # | Schritt | Erwartung |
+| --- | --- | --- |
+| 6.1 | App öffnen, nichts tun | Handy-Symbol mit ruhig pulsierenden Ringen, Text „Bereit“; flüssig, kein Ruckeln |
+| 6.2 | Handys aneinanderhalten | Heller Schein läuft vom oberen Bildschirmrand nach unten; zweites Handy gleitet ins Bild, Ringe pulsieren schneller |
+| 6.3 | PIN-Abfrage | Ziffern ploppen nacheinander auf; nach „Code stimmt“ wird der Text weich überblendet |
+| 6.4 | Verbunden | Ringe verschwinden, grüner/farbiger Kreis mit gezeichnetem Haken erscheint, Karte wechselt sanft die Farbe |
+| 6.5 | Große Datei senden | Fortschrittsbalken läuft gleichmäßig (keine Sprünge); bei Fertig erscheint ein Haken neben „gesendet“/„gespeichert“ |
+| 6.6 | Dateien hinzufügen/entfernen, „Liste leeren“ | Einträge gleiten ein/aus statt zu springen |
+| 6.7 | Einstellungen → Eingabehilfe → „Animationen entfernen“ an | App bleibt bedienbar, keine hängenden Zustände |
+| 6.8 | Dunkelmodus an | Farben der Animation gut sichtbar |
+
 ## Ergebnisse
 
 | Version | Test | S26 → S23U | S23U → S26 | Notiz |
@@ -98,3 +111,4 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | v0.2.0 | 3.1–3.6 | | | |
 | v0.2.0 | 4.1–4.6 | | | |
 | v0.2.0 | 5.1–5.12 | | | |
+| v0.3.0 | 6.1–6.8 | | | |
