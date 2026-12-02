@@ -50,9 +50,21 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | 2.3 | Auf A die Dateien erneut hinzufügen und senden, B tippt „Annehmen“ | Übertragung startet erst jetzt; Dateien landen in `Download/TapShare` |
 | 2.4 | Bottom-Sheet per Wischen nach unten schließen | Wird wie „Ablehnen“ behandelt |
 
+## 3. Teilen-Menü
+
+| # | Schritt | Erwartung |
+| --- | --- | --- |
+| 3.1 | Galerie → Foto → Teilen | „Teilen mit TapShare“ erscheint in der Liste |
+| 3.2 | Auswählen | TapShare öffnet sich, Foto steht in „Zu senden“ |
+| 3.3 | Galerie → mehrere Fotos markieren → Teilen → TapShare | Alle Fotos in der Liste |
+| 3.4 | Eigene Dateien → PDF → Teilen → TapShare, während TapShare schon offen ist | Bestehendes TapShare-Fenster kommt nach vorn, Datei wird zur Liste hinzugefügt (Toast „1 Datei hinzugefügt“) |
+| 3.5 | Danach normale Übertragung wie 1.3–1.5 | Klappt (Leserecht auf geteilte Datei bleibt erhalten) |
+| 3.6 | Aus einer Notizen-App reinen Text teilen → TapShare | Hinweis „TapShare kann nur Dateien senden …“, kein Absturz |
+
 ## Ergebnisse
 
 | Version | Test | S26 → S23U | S23U → S26 | Notiz |
 | --- | --- | --- | --- | --- |
 | v0.1.0 | 1.1–1.13 | | | |
 | nach v0.1.0 | 2.1–2.4 | | | |
+| nach v0.1.0 | 3.1–3.6 | | | |
