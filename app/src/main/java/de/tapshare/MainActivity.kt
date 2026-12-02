@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                     onOpenNfcSettings = ::openNfcSettings,
                     onRequestPermissions = { requestPermissions.launch(Permissions.required()) },
                     onOpenFile = ::openFile,
+                    onAcceptOffer = engine::acceptIncomingOffer,
+                    onDeclineOffer = engine::declineIncomingOffer,
                 )
             }
         }

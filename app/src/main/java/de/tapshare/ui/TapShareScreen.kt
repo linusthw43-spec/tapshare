@@ -76,7 +76,13 @@ fun TapShareScreen(
     onOpenNfcSettings: () -> Unit,
     onRequestPermissions: () -> Unit,
     onOpenFile: (Uri) -> Unit,
+    onAcceptOffer: () -> Unit,
+    onDeclineOffer: () -> Unit,
 ) {
+    state.incomingOffer?.let { offer ->
+        IncomingOfferSheet(offer = offer, onAccept = onAcceptOffer, onDecline = onDeclineOffer)
+    }
+
     val view = LocalView.current
     LaunchedEffect(state.phase) {
         if (state.phase == Phase.SEARCHING || state.phase == Phase.CONNECTED) {
@@ -312,7 +318,7 @@ private fun TransferRow(t: Transfer, onOpenFile: (Uri) -> Unit) {
 }
 
 private fun statusLabel(t: Transfer): String = when (t.status) {
-    TransferStatus.WAITING -> "wartet"
+    TransferStatus.WAITING -> if (t.direction == Direction.OUTGOING) "wartet auf Annahme" else "wartet"
     TransferStatus.IN_PROGRESS -> "läuft"
     TransferStatus.DONE -> if (t.direction == Direction.INCOMING) "gespeichert" else "gesendet"
     TransferStatus.FAILED -> "fehlgeschlagen"
