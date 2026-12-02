@@ -19,6 +19,12 @@ class TapHceService : HostApduService() {
         return when {
             HandshakeProtocol.isSelectCommand(apdu) -> {
                 if (!engine.isReadyForHandshake) return HandshakeProtocol.SW_NOT_READY
+                // Bluetooth off / permission missing: tell the other phone we are not ready
+                // and show the reason here.
+                engine.localProblem?.let { problem ->
+                    engine.reportHandshakeProblem(problem)
+                    return HandshakeProtocol.SW_NOT_READY
+                }
                 engine.onCardSelected()
                 HandshakeProtocol.SW_OK
             }
