@@ -21,7 +21,7 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | 1.1 | App auf beiden Handys öffnen, Bildschirm entsperrt lassen | Statuskarte „Halte die Rückseite …“ |
 | 1.2 | Auf Handy A eine kleine Datei (Foto, < 5 MB) hinzufügen | Datei erscheint unter „Zu senden“ |
 | 1.3 | Rückseiten aneinanderhalten (NFC-Antennen liegen beim Galaxy etwa in der Mitte der Rückseite) | Innerhalb von ~2 s: Vibration und „Verbinde mit …“ mit dem Gerätenamen des anderen Handys, auf **beiden** Geräten |
-| 1.4 | Warten | Beide zeigen „Verbunden mit …“; auf B erscheint der Annehmen/Ablehnen-Dialog (siehe 2.x) → „Annehmen“ |
+| 1.4 | Auf beiden Handys denselben Code prüfen und „Code stimmt“ tippen (siehe 4.x) | Beide zeigen „Verbunden mit …“; auf B erscheint der Annehmen/Ablehnen-Dialog (siehe 2.x) → „Annehmen“ |
 | 1.5 | Übertragung beenden lassen | A: „gesendet“; B: „gespeichert“, Datei liegt in `Download/TapShare` (App „Eigene Dateien“) |
 | 1.6 | Auf B den Eintrag antippen | Datei öffnet sich |
 | 1.7 | Große Datei (Video > 500 MB) senden, Zeit stoppen | Fortschrittsbalken läuft; Tempo deutlich über Bluetooth-Niveau (Ziel: > 10 MB/s) – gemessene Zeit notieren |
@@ -61,6 +61,17 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | 3.5 | Danach normale Übertragung wie 1.3–1.5 | Klappt (Leserecht auf geteilte Datei bleibt erhalten) |
 | 3.6 | Aus einer Notizen-App reinen Text teilen → TapShare | Hinweis „TapShare kann nur Dateien senden …“, kein Absturz |
 
+## 4. Verbindungs-PIN
+
+| # | Schritt | Erwartung |
+| --- | --- | --- |
+| 4.1 | Handys verbinden | Beide zeigen denselben 4-stelligen Code und die Buttons „Code stimmt“ / „Abbrechen“ |
+| 4.2 | Auf nur einem Handy „Code stimmt“ | Dieses Handy zeigt „Warte auf Bestätigung …“ bis das andere bestätigt |
+| 4.3 | Auf beiden bestätigen | Verbindung steht, Übertragung startet |
+| 4.4 | Auf einem Handy „Abbrechen“ | Beide Handys zeigen eine verständliche Meldung, keine Verbindung |
+| 4.5 | Nach dem Verbinden 60 s nichts tippen | Beide melden „Der Code wurde nicht rechtzeitig bestätigt …“ |
+| 4.6 | Verbunden: Statuskarte ansehen | „Verbindungs-Code 1234“ (gleicher Code) auf beiden Handys |
+
 ## Ergebnisse
 
 | Version | Test | S26 → S23U | S23U → S26 | Notiz |
@@ -68,3 +79,4 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | v0.1.0 | 1.1–1.13 | | | |
 | nach v0.1.0 | 2.1–2.4 | | | |
 | nach v0.1.0 | 3.1–3.6 | | | |
+| nach v0.1.0 | 4.1–4.6 | | | |
