@@ -1,11 +1,14 @@
 package de.tapshare
 
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.cardemulation.CardEmulation
@@ -23,10 +26,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.tapshare.nearby.ErrorMessages
 import de.tapshare.nearby.NearbyEngine
 import de.tapshare.nearby.Phase
 import de.tapshare.nfc.HandshakeProtocol
 import de.tapshare.nfc.TapHceService
+import de.tapshare.ui.DeviceStatus
 import de.tapshare.ui.NfcStatus
 import de.tapshare.ui.TapShareScreen
 import de.tapshare.ui.theme.TapShareTheme
@@ -51,8 +56,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var cycling = false
     private var readerEnabled = false
 
-    private val nfcStatus = MutableStateFlow(NfcStatus.UNSUPPORTED)
-    private val missingPermissions = MutableStateFlow<List<String>>(emptyList())
+    private val deviceStatus = MutableStateFlow(DeviceStatus())
+    private val missingPermissions: List<String> get() = deviceStatus.value.missingPermissions
 
     private val pickFiles =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -61,13 +66,15 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
     private val requestPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            refreshPermissions()
+            refreshDeviceStatus()
         }
 
-    private val nfcStateReceiver = object : BroadcastReceiver() {
+    /** NFC, Bluetooth and Wi-Fi can be switched in the quick settings while TapShare is open. */
+    private val radioStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            refreshNfcStatus()
-            restartCycling()
+            val nfcBefore = deviceStatus.value.nfc
+            refreshDeviceStatus()
+            if (deviceStatus.value.nfc != nfcBefore) restartCycling()
         }
     }
 
@@ -75,18 +82,15 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        refreshNfcStatus()
-        refreshPermissions()
+        refreshDeviceStatus()
 
         setContent {
             TapShareTheme {
                 val state by engine.state.collectAsStateWithLifecycle()
-                val nfc by nfcStatus.collectAsStateWithLifecycle()
-                val missing by missingPermissions.collectAsStateWithLifecycle()
+                val device by deviceStatus.collectAsStateWithLifecycle()
                 TapShareScreen(
                     state = state,
-                    nfcStatus = nfc,
-                    permissionsMissing = missing.isNotEmpty(),
+                    device = device,
                     onAddFiles = { pickFiles.launch(arrayOf("*/*")) },
                     onRemoveFile = engine::removeFile,
                     onSend = engine::sendQueued,
@@ -94,7 +98,9 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                     onDismissError = engine::dismissError,
                     onClearFinished = engine::clearFinishedTransfers,
                     onOpenNfcSettings = ::openNfcSettings,
-                    onRequestPermissions = { requestPermissions.launch(Permissions.required()) },
+                    onRequestPermissions = ::requestOrOpenPermissionSettings,
+                    onOpenBluetoothSettings = { openSettings(Settings.ACTION_BLUETOOTH_SETTINGS) },
+                    onOpenWifiSettings = { openSettings(Settings.Panel.ACTION_WIFI) },
                     onOpenFile = ::openFile,
                     onAcceptOffer = engine::acceptIncomingOffer,
                     onDeclineOffer = engine::declineIncomingOffer,
@@ -106,8 +112,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
         if (savedInstanceState == null) {
             handleShareIntent(intent)
-            if (missingPermissions.value.isNotEmpty()) {
-                requestPermissions.launch(Permissions.required())
+            if (missingPermissions.isNotEmpty() && !deviceStatus.value.permissionsPermanentlyDenied) {
+                launchPermissionRequest()
             }
         }
     }
@@ -134,14 +140,13 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
     override fun onResume() {
         super.onResume()
-        refreshNfcStatus()
-        refreshPermissions()
-        ContextCompat.registerReceiver(
-            this,
-            nfcStateReceiver,
-            IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
+        refreshDeviceStatus()
+        val filter = IntentFilter().apply {
+            addAction(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+        }
+        ContextCompat.registerReceiver(this, radioStateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         engine.armed = true
         nfcAdapter?.let { adapter ->
             runCatching {
@@ -158,7 +163,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         nfcAdapter?.let { adapter ->
             runCatching { CardEmulation.getInstance(adapter).unsetPreferredService(this) }
         }
-        runCatching { unregisterReceiver(nfcStateReceiver) }
+        runCatching { unregisterReceiver(radioStateReceiver) }
         super.onPause()
     }
 
@@ -183,7 +188,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     }
 
     private fun startCycling() {
-        if (cycling || nfcStatus.value != NfcStatus.ENABLED) return
+        if (cycling || deviceStatus.value.nfc != NfcStatus.ENABLED) return
         cycling = true
         handler.post(cycleStep)
     }
@@ -227,14 +232,37 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
     /** Reader role: called on a binder thread when the other phone (in card mode) is in range. */
     override fun onTagDiscovered(tag: Tag) {
-        val isoDep = IsoDep.get(tag) ?: return
+        if (!engine.isReadyForHandshake) return
+        val isoDep = IsoDep.get(tag)
+        if (isoDep == null) {
+            // A plain NFC tag or card, not a phone.
+            engine.reportHandshakeProblem(ErrorMessages.NO_TAPSHARE_ON_PEER)
+            return
+        }
         try {
             isoDep.connect()
             isoDep.timeout = 2000
             val select = isoDep.transceive(HandshakeProtocol.selectApdu())
-            if (!HandshakeProtocol.isOk(select)) return
+            if (!HandshakeProtocol.isOk(select)) {
+                engine.reportHandshakeProblem(
+                    if (HandshakeProtocol.isNotReady(select)) ErrorMessages.PEER_NOT_READY
+                    else ErrorMessages.NO_TAPSHARE_ON_PEER
+                )
+                return
+            }
+            // We found a TapShare phone but cannot connect ourselves: say why on this phone.
+            engine.localProblem?.let { problem ->
+                engine.reportHandshakeProblem(problem)
+                return
+            }
             val response = isoDep.transceive(HandshakeProtocol.exchangeApdu(engine.localPeerInfo))
-            val peer = HandshakeProtocol.parseExchangeResponse(response) ?: return
+            val peer = HandshakeProtocol.parseExchangeResponse(response)
+            if (peer == null) {
+                if (HandshakeProtocol.isNotReady(response)) {
+                    engine.reportHandshakeProblem(ErrorMessages.PEER_NOT_READY)
+                }
+                return
+            }
             engine.onHandshake(peer)
         } catch (e: IOException) {
             Log.d(TAG, "NFC exchange interrupted: ${e.message}")
@@ -245,23 +273,56 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
     // ------------------------------------------------------------ helpers
 
-    private fun refreshNfcStatus() {
+    private fun refreshDeviceStatus() {
         val adapter = nfcAdapter
-        nfcStatus.value = when {
+        val nfc = when {
             adapter == null -> NfcStatus.UNSUPPORTED
             !adapter.isEnabled -> NfcStatus.DISABLED
             else -> NfcStatus.ENABLED
         }
+        val missing = Permissions.missing(this)
+        val bluetoothOn = getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+        val wifiOn = getSystemService(WifiManager::class.java)?.isWifiEnabled == true
+        // Android stops showing the dialog after the user denied twice ("nicht mehr fragen").
+        val permanentlyDenied = missing.isNotEmpty() && permissionsAskedBefore() &&
+            missing.none { shouldShowRequestPermissionRationale(it) }
+
+        deviceStatus.value = DeviceStatus(
+            nfc = nfc,
+            missingPermissions = missing,
+            permissionsPermanentlyDenied = permanentlyDenied,
+            bluetoothOn = bluetoothOn,
+            wifiOn = wifiOn,
+        )
+        engine.localProblem = when {
+            missing.isNotEmpty() -> ErrorMessages.PERMISSION_MISSING
+            !bluetoothOn -> ErrorMessages.BLUETOOTH_OFF
+            else -> null
+        }
     }
 
-    private fun refreshPermissions() {
-        missingPermissions.value = Permissions.missing(this)
+    private fun requestOrOpenPermissionSettings() {
+        if (deviceStatus.value.permissionsPermanentlyDenied) {
+            openSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        } else {
+            launchPermissionRequest()
+        }
     }
+
+    private fun launchPermissionRequest() {
+        getPreferences(MODE_PRIVATE).edit().putBoolean(PREF_PERMISSIONS_ASKED, true).apply()
+        requestPermissions.launch(Permissions.required())
+    }
+
+    private fun permissionsAskedBefore(): Boolean =
+        getPreferences(MODE_PRIVATE).getBoolean(PREF_PERMISSIONS_ASKED, false)
 
     private fun openNfcSettings() {
-        runCatching { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
-            .onFailure { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+        if (!openSettings(Settings.ACTION_NFC_SETTINGS)) openSettings(Settings.ACTION_WIRELESS_SETTINGS)
     }
+
+    private fun openSettings(action: String, data: Uri? = null): Boolean =
+        runCatching { startActivity(Intent(action).apply { if (data != null) setData(data) }) }.isSuccess
 
     private fun openFile(uri: Uri) {
         val intent = Intent(Intent.ACTION_VIEW)
@@ -274,5 +335,6 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         private const val TAG = "TapShare"
         private const val MIN_SLOT_MS = 250L
         private const val MAX_SLOT_MS = 750L
+        private const val PREF_PERMISSIONS_ASKED = "permissions_asked"
     }
 }

@@ -1,5 +1,6 @@
 package de.tapshare.ui
 
+import android.Manifest
 import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -62,12 +64,20 @@ import de.tapshare.nearby.TransferStatus
 
 enum class NfcStatus { UNSUPPORTED, DISABLED, ENABLED }
 
+/** Everything outside TapShare that decides whether a transfer can work. */
+data class DeviceStatus(
+    val nfc: NfcStatus = NfcStatus.ENABLED,
+    val missingPermissions: List<String> = emptyList(),
+    val permissionsPermanentlyDenied: Boolean = false,
+    val bluetoothOn: Boolean = true,
+    val wifiOn: Boolean = true,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TapShareScreen(
     state: EngineState,
-    nfcStatus: NfcStatus,
-    permissionsMissing: Boolean,
+    device: DeviceStatus,
     onAddFiles: () -> Unit,
     onRemoveFile: (Uri) -> Unit,
     onSend: () -> Unit,
@@ -76,6 +86,8 @@ fun TapShareScreen(
     onClearFinished: () -> Unit,
     onOpenNfcSettings: () -> Unit,
     onRequestPermissions: () -> Unit,
+    onOpenBluetoothSettings: () -> Unit,
+    onOpenWifiSettings: () -> Unit,
     onOpenFile: (Uri) -> Unit,
     onAcceptOffer: () -> Unit,
     onDeclineOffer: () -> Unit,
@@ -109,24 +121,52 @@ fun TapShareScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            when (nfcStatus) {
+            state.error?.let { error ->
+                item { Banner(error, "OK", onDismissError) }
+            }
+            when (device.nfc) {
                 NfcStatus.UNSUPPORTED -> item {
-                    Banner("Dieses Handy hat kein NFC. TapShare braucht NFC für den Verbindungsaufbau.")
+                    Banner(
+                        "Dieses Handy hat kein NFC. Ohne NFC können sich die Handys nicht erkennen – " +
+                            "TapShare funktioniert hier leider nicht.",
+                    )
                 }
                 NfcStatus.DISABLED -> item {
-                    Banner("NFC ist ausgeschaltet.", "NFC einschalten", onOpenNfcSettings)
+                    Banner(
+                        "NFC ist ausgeschaltet. Ohne NFC erkennen sich die Handys beim Aneinanderhalten nicht.",
+                        "NFC einschalten",
+                        onOpenNfcSettings,
+                    )
                 }
                 NfcStatus.ENABLED -> Unit
             }
-            if (permissionsMissing) item {
+            if (device.missingPermissions.isNotEmpty()) item {
+                val names = permissionNames(device.missingPermissions).joinToString(" und ")
                 Banner(
-                    "TapShare braucht die Berechtigung für Geräte in der Nähe, um Dateien zu übertragen.",
-                    "Berechtigung erteilen",
+                    if (device.permissionsPermanentlyDenied) {
+                        "Berechtigung fehlt: $names. Android fragt nicht mehr nach – bitte in den " +
+                            "App-Einstellungen unter „Berechtigungen“ erlauben."
+                    } else {
+                        "Berechtigung fehlt: $names. Ohne sie kann TapShare das andere Handy nicht finden."
+                    },
+                    if (device.permissionsPermanentlyDenied) "Einstellungen" else "Erlauben",
                     onRequestPermissions,
                 )
             }
-            state.error?.let { error ->
-                item { Banner(error, "OK", onDismissError) }
+            if (!device.bluetoothOn) item {
+                Banner(
+                    "Bluetooth ist ausgeschaltet. TapShare braucht Bluetooth, um das andere Handy zu finden.",
+                    "Einschalten",
+                    onOpenBluetoothSettings,
+                )
+            }
+            if (!device.wifiOn) item {
+                Banner(
+                    "WLAN ist aus. Die Übertragung klappt dann nur über Bluetooth und ist sehr langsam.",
+                    "WLAN an",
+                    onOpenWifiSettings,
+                    info = true,
+                )
             }
 
             item { StatusCard(state, onDisconnect, onConfirmPin, onRejectPin) }
@@ -290,16 +330,27 @@ private fun PinDigits(pin: String) {
 }
 
 @Composable
-private fun Banner(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
+private fun Banner(
+    text: String,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+    info: Boolean = false,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        colors = CardDefaults.cardColors(
+            containerColor = if (info) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.errorContainer
+            },
+        ),
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Warning, contentDescription = null)
+            Icon(if (info) Icons.Default.Info else Icons.Default.Warning, contentDescription = null)
             Spacer(Modifier.width(12.dp))
             Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             if (action != null && onAction != null) {
@@ -374,6 +425,13 @@ private fun TransferRow(t: Transfer, onOpenFile: (Uri) -> Unit) {
         }
     }
 }
+
+private fun permissionNames(permissions: List<String>): List<String> = permissions.map {
+    when (it) {
+        Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION -> "Standort"
+        else -> "Geräte in der Nähe"
+    }
+}.distinct()
 
 private fun statusLabel(t: Transfer): String = when (t.status) {
     TransferStatus.WAITING -> if (t.direction == Direction.OUTGOING) "wartet auf Annahme" else "wartet"

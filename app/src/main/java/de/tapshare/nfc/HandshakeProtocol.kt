@@ -44,6 +44,10 @@ object HandshakeProtocol {
         response != null && response.size >= 2 &&
             response[response.size - 2] == SW_OK[0] && response[response.size - 1] == SW_OK[1]
 
+    fun isNotReady(response: ByteArray?): Boolean =
+        response != null && response.size >= 2 &&
+            response[response.size - 2] == SW_NOT_READY[0] && response[response.size - 1] == SW_NOT_READY[1]
+
     /** Parses the answer to [exchangeApdu]. */
     fun parseExchangeResponse(response: ByteArray?): PeerInfo? {
         if (response == null || !isOk(response)) return null
