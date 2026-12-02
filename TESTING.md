@@ -72,6 +72,23 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | 4.5 | Nach dem Verbinden 60 s nichts tippen | Beide melden „Der Code wurde nicht rechtzeitig bestätigt …“ |
 | 4.6 | Verbunden: Statuskarte ansehen | „Verbindungs-Code 1234“ (gleicher Code) auf beiden Handys |
 
+## 5. Fehlermeldungen
+
+| # | Schritt | Erwartung |
+| --- | --- | --- |
+| 5.1 | NFC ausschalten, App öffnen | Hinweis „NFC ist ausgeschaltet …“ mit Button „NFC einschalten“, der direkt zu den NFC-Einstellungen führt |
+| 5.2 | NFC dort einschalten, zurück zur App (oder per Schnelleinstellung bei offener App) | Hinweis verschwindet ohne Neustart |
+| 5.3 | Berechtigung „Geräte in der Nähe“ in den App-Einstellungen entziehen, App öffnen | Hinweis „Berechtigung fehlt: Geräte in der Nähe …“, Button „Erlauben“ zeigt den System-Dialog |
+| 5.4 | Den System-Dialog zweimal ablehnen, App neu öffnen | Button heißt „Einstellungen“ und öffnet die App-Info von TapShare |
+| 5.5 | Mit fehlender Berechtigung Handys aneinanderhalten | Dieses Handy: „TapShare fehlt die Berechtigung …“; anderes Handy: „Das andere Handy ist nicht bereit …“ |
+| 5.6 | Bluetooth per Schnelleinstellung ausschalten | Hinweis „Bluetooth ist ausgeschaltet …“ erscheint sofort; Button öffnet Bluetooth-Einstellungen |
+| 5.7 | Mit Bluetooth aus Handys aneinanderhalten | Dieses Handy: Bluetooth-Meldung; anderes Handy: „Das andere Handy ist nicht bereit …“ |
+| 5.8 | WLAN ausschalten | Blauer Info-Hinweis „WLAN ist aus … sehr langsam“ mit Button zum WLAN-Panel |
+| 5.9 | TapShare nur auf einem Handy offen, anderes Handy entsperrt mit geschlossener App | „Das andere Handy ist nicht bereit …“ (nicht öfter als alle 4 s) |
+| 5.10 | Handy an eine Bankkarte oder an ein Handy ohne TapShare halten | „Kein TapShare-Gerät erkannt …“ |
+| 5.11 | Handshake machen, dann sofort auf einem Handy die App schließen | Das andere zeigt nach ~20 s „Das andere Handy wurde nicht gefunden. Prüfe dort …“ |
+| 5.12 | Während einer großen Übertragung Bluetooth und WLAN auf einem Handy ausschalten | „Die Verbindung ist abgebrochen, bevor alles übertragen war …“ |
+
 ## Ergebnisse
 
 | Version | Test | S26 → S23U | S23U → S26 | Notiz |
@@ -80,3 +97,4 @@ Ergebnisse bitte pro Version in der Tabelle am Ende eintragen (✅ / ❌ + Notiz
 | nach v0.1.0 | 2.1–2.4 | | | |
 | nach v0.1.0 | 3.1–3.6 | | | |
 | nach v0.1.0 | 4.1–4.6 | | | |
+| nach v0.1.0 | 5.1–5.12 | | | |
